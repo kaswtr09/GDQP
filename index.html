@@ -1,0 +1,2439 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GDQP 12 - Chiến lược "Diễn biến hoà bình" | Tổ 2</title>
+  <style>
+    /* ==========================================================================
+       1. BIẾN MÀU SẮC & THIẾT LẬP CƠ BẢN (CYBER-TACTICAL HUD + CỔ ĐỘNG VIỆT NAM)
+       ========================================================================== */
+    :root {
+      --bg-deep: #060b19;
+      --bg-panel: rgba(10, 18, 38, 0.84);
+      --bg-panel-strong: rgba(8, 14, 30, 0.94);
+      --red-flag: #dc2626;
+      --red-glow: rgba(220, 38, 38, 0.55);
+      --gold-star: #facc15;
+      --gold-glow: rgba(250, 204, 21, 0.5);
+      --cyan-optic: #38bdf8;
+      --cyan-glow: rgba(56, 189, 248, 0.45);
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+      --border-tech: rgba(56, 189, 248, 0.42);
+      --font-vi: 'Segoe UI', Arial, Helvetica, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-deep);
+      color: var(--text-main);
+      font-family: var(--font-vi);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ==========================================================================
+       2. SÂN KHẤU CANVAS TOÀN MÀN HÌNH 60FPS
+       ========================================================================== */
+    #bg-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 1;
+    }
+
+    .hud-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 48%, rgba(3, 6, 15, 0.72) 100%);
+    }
+
+    /* ==========================================================================
+       3. THANH TỌA ĐỘ HUD PHÍA TRÊN (TOP TELEMETRY BAR)
+       ========================================================================== */
+    .top-hud {
+      position: fixed;
+      top: 10px;
+      left: 18px;
+      right: 18px;
+      z-index: 15;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      font-size: clamp(0.78rem, 0.96vw, 0.92rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--cyan-optic);
+    }
+
+    .top-hud-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      background: rgba(6, 11, 25, 0.84);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      backdrop-filter: blur(8px);
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    }
+
+    .pulse-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--red-flag);
+      box-shadow: 0 0 10px var(--red-flag);
+      animation: pulseBlink 1.4s infinite ease-in-out;
+    }
+
+    @keyframes pulseBlink {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.75); }
+    }
+
+    /* ==========================================================================
+       4. KHUNG SÂN KHẤU NỘI DUNG & HIỆU ỨNG KÍNH MỜ VÁT GÓC (CHAMFERED GLASS)
+       ========================================================================== */
+    #stage-ui {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 46px 24px 58px 24px;
+      pointer-events: none;
+    }
+
+    .slide-layer {
+      width: 100%;
+      max-width: 1360px;
+      height: 100%;
+      min-height: 0;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .slide-layer.active {
+      display: flex;
+      animation: slideFadeIn 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes slideFadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Header tiêu đề của mỗi Slide - Co giãn tự động theo chiều cao & chiều rộng để vừa khít zoom 100% */
+    .slide-header {
+      pointer-events: auto;
+      max-width: 1320px;
+      flex-shrink: 0;
+    }
+
+    .slide-kicker {
+      display: inline-block;
+      font-size: clamp(0.96rem, min(1.25vw, 1.9vh), 1.26rem);
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      color: var(--gold-star);
+      background: rgba(220, 38, 38, 0.32);
+      border-left: 5px solid var(--red-flag);
+      padding: 5px 16px;
+      margin-bottom: 5px;
+    }
+
+    .slide-title {
+      font-size: clamp(1.65rem, min(2.6vw, 3.8vh), 2.75rem);
+      font-weight: 800;
+      line-height: 1.2;
+      letter-spacing: 0.01em;
+      color: #ffffff;
+      text-shadow: 0 2px 18px rgba(56, 189, 248, 0.35);
+    }
+
+    .slide-title span.highlight-red {
+      color: #ff4d4d;
+      text-shadow: 0 0 18px var(--red-glow);
+    }
+
+    .slide-title span.highlight-gold {
+      color: var(--gold-star);
+      text-shadow: 0 0 18px var(--gold-glow);
+    }
+
+    /* Thẻ kính mờ vát góc công nghệ */
+    .tech-card {
+      pointer-events: auto;
+      background: var(--bg-panel);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-tech);
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.6), inset 0 0 20px rgba(56, 189, 248, 0.08);
+      clip-path: polygon(
+        8px 0,
+        calc(100% - 8px) 0,
+        100% 8px,
+        100% calc(100% - 8px),
+        calc(100% - 8px) 100%,
+        8px 100%,
+        0 calc(100% - 8px),
+        0 8px
+      );
+      padding: clamp(12px, 1.8vh, 20px) clamp(16px, 1.8vw, 24px);
+      position: relative;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      transition: all 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .tech-card.red-accent {
+      border-color: rgba(220, 38, 38, 0.65);
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.65), inset 0 0 22px rgba(220, 38, 38, 0.14);
+    }
+
+    .tech-card.gold-accent {
+      border-color: rgba(250, 204, 21, 0.65);
+      box-shadow: 0 12px 35px rgba(0, 0, 0, 0.65), inset 0 0 22px rgba(250, 204, 21, 0.12);
+    }
+
+    /* Hiệu ứng bung từng nhịp (Beat Reveal) */
+    .beat-item {
+      opacity: 0;
+      transform: translateY(18px) scale(0.98);
+      pointer-events: none;
+    }
+
+    .beat-item.revealed {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* ==========================================================================
+       5. BỐ CỤC CHI TIẾT TỪNG SLIDE (TỰ CÂN CHỈNH THEO ZOOM 100%)
+       ========================================================================== */
+    /* --- SLIDE 1: MỞ MÀN ĐIỆN ẢNH --- */
+    .hero-center {
+      margin: auto auto auto 0;
+      text-align: left;
+      max-width: 630px;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: clamp(12px, 2vh, 20px);
+      background: radial-gradient(circle at left center, rgba(6, 11, 25, 0.8) 0%, transparent 100%);
+      padding: 16px;
+      border-radius: 12px;
+    }
+
+    .glitch-title {
+      font-size: clamp(1.95rem, min(3.7vw, 5.2vh), 3.5rem);
+      font-weight: 800;
+      line-height: 1.16;
+      text-transform: uppercase;
+      color: #ffffff;
+      letter-spacing: 0.02em;
+      position: relative;
+      text-shadow: 0 0 25px rgba(56, 189, 248, 0.55), 3px 0 0 rgba(220, 38, 38, 0.75), -3px 0 0 rgba(56, 189, 248, 0.75);
+      animation: glitchSkew 4s infinite linear alternate-reverse;
+    }
+
+    @keyframes glitchSkew {
+      0%, 92%, 100% { transform: skew(0deg); }
+      94% { transform: skew(-2deg); }
+      96% { transform: skew(2deg); }
+      98% { transform: skew(-1deg); }
+    }
+
+    .hero-subtitle {
+      font-size: clamp(1.05rem, min(1.48vw, 2.2vh), 1.42rem);
+      color: var(--gold-star);
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      background: rgba(6, 11, 25, 0.88);
+      padding: 12px 22px;
+      border: 1px solid rgba(250, 204, 21, 0.6);
+      border-radius: 6px;
+    }
+
+    .btn-cta-secret {
+      margin-top: 4px;
+      padding: 14px 32px;
+      font-size: clamp(1.05rem, min(1.3vw, 2vh), 1.22rem);
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #060b19;
+      background: linear-gradient(135deg, var(--gold-star) 0%, #f59e0b 100%);
+      border: none;
+      cursor: pointer;
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+      box-shadow: 0 0 28px var(--gold-glow);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-cta-secret:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 42px rgba(250, 204, 21, 0.85);
+    }
+
+    /* --- SLIDE 2: 3 MẮT XÍCH DOMINO --- */
+    .split-layout {
+      display: grid;
+      grid-template-columns: 1.56fr 0.44fr;
+      gap: 20px;
+      align-items: center;
+      margin: auto 0;
+    }
+
+    .cards-stack {
+      display: flex;
+      flex-direction: column;
+      gap: clamp(10px, 1.5vh, 15px);
+    }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 36px;
+      height: 36px;
+      font-weight: 900;
+      font-size: 1.12rem;
+      background: var(--red-flag);
+      color: #fff;
+      margin-right: 12px;
+      flex-shrink: 0;
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+    }
+
+    .card-heading {
+      font-size: clamp(1.2rem, min(1.62vw, 2.35vh), 1.68rem);
+      font-weight: 800;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      margin-bottom: 6px;
+      line-height: 1.28;
+    }
+
+    .card-desc {
+      font-size: clamp(1.08rem, min(1.42vw, 2.1vh), 1.48rem);
+      line-height: 1.44;
+      color: #f1f5f9;
+    }
+
+    /* --- SLIDE 3: 5 VAI TRÒ THỦ ĐOẠN (HÌNH 4.1 SGK) --- */
+    .orbit-cards-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: clamp(10px, 1.4vh, 14px);
+      margin-top: auto;
+    }
+
+    .role-card {
+      flex: 1 1 calc(33.333% - 14px);
+      max-width: calc(33.333% - 10px);
+      min-width: 260px;
+      padding: clamp(10px, 1.4vh, 16px) 18px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .role-tag {
+      display: inline-block;
+      padding: 4px 14px;
+      font-size: clamp(0.95rem, min(1.15vw, 1.75vh), 1.12rem);
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border-radius: 4px;
+      margin-bottom: 5px;
+    }
+
+    .role-title {
+      font-size: clamp(1.16rem, min(1.48vw, 2.15vh), 1.52rem);
+      font-weight: 800;
+      color: #fff;
+      margin-bottom: 4px;
+      line-height: 1.22;
+    }
+
+    .role-detail {
+      font-size: clamp(1rem, min(1.26vw, 1.85vh), 1.32rem);
+      color: #e2e8f0;
+      line-height: 1.38;
+    }
+
+    /* --- SLIDE 4, 5, 6: HAI CỘT ĐỐI KHÁNG --- */
+    .dual-bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: auto;
+    }
+
+    .bullet-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(8px, 1.2vh, 12px);
+      margin-top: 6px;
+    }
+
+    .bullet-list li {
+      position: relative;
+      padding-left: 22px;
+      font-size: clamp(1.06rem, min(1.4vw, 2.05vh), 1.46rem);
+      line-height: 1.44;
+      color: var(--text-main);
+    }
+
+    .bullet-list li::before {
+      content: "▸";
+      position: absolute;
+      left: 0;
+      color: var(--gold-star);
+      font-weight: bold;
+      font-size: 1.2rem;
+    }
+
+    .keyword-pill {
+      display: inline-block;
+      padding: 1px 8px;
+      background: rgba(220, 38, 38, 0.34);
+      border: 1px solid rgba(248, 113, 113, 0.6);
+      color: #fecaca;
+      font-weight: 800;
+      border-radius: 4px;
+      font-size: 0.96em;
+    }
+
+    .keyword-pill.gold {
+      background: rgba(250, 204, 21, 0.25);
+      border-color: rgba(250, 204, 21, 0.65);
+      color: var(--gold-star);
+    }
+
+    /* --- SLIDE 7: KHÔNG GIAN MẠNG (7 BONG BÓNG ĐỘC HẠI GẦN KHỐI QUAY TRUNG TÂM) --- */
+    .cyber-header-note {
+      margin-top: 6px;
+      padding: 8px 18px;
+      background: rgba(127, 29, 29, 0.5);
+      border-left: 4px solid #f87171;
+      border-radius: 4px;
+      font-size: clamp(1.04rem, min(1.36vw, 1.98vh), 1.38rem);
+      color: #fef2f2;
+      display: inline-block;
+    }
+
+    .cyber-toxic-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 10px 14px;
+      width: 100%;
+      max-width: 1120px;
+      margin: auto auto 6px auto;
+    }
+
+    .toxic-chip {
+      flex: 0 0 auto;
+      width: auto !important;
+      max-width: none !important;
+      min-width: max-content;
+      white-space: nowrap !important;
+      text-align: center;
+      padding: 10px 22px;
+      background: rgba(127, 29, 29, 0.92);
+      border: 1.5px solid #f87171;
+      color: #fecaca;
+      font-weight: 800;
+      font-size: clamp(1.06rem, min(1.34vw, 1.98vh), 1.34rem);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      box-shadow: 0 0 15px rgba(220, 38, 38, 0.45);
+    }
+
+    .toxic-chip br {
+      display: none;
+    }
+
+    /* --- SLIDE 8: 3 NGUYÊN TẮC VÀNG --- */
+    .shield-principles {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: auto;
+    }
+
+    /* --- SLIDE 9: MINI-GAME LÁ CHẮN THÉP --- */
+    .quiz-wrapper {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 1140px;
+      margin: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .quiz-hud-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 20px;
+      background: var(--bg-panel-strong);
+      border: 1px solid var(--cyan-optic);
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    }
+
+    .quiz-stat {
+      font-size: clamp(1.05rem, min(1.3vw, 1.9vh), 1.26rem);
+      font-weight: 800;
+    }
+
+    .quiz-question-box {
+      background: var(--bg-panel-strong);
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      padding: 14px 22px;
+      clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+    }
+
+    .quiz-q-text {
+      font-size: clamp(1.18rem, min(1.52vw, 2.25vh), 1.54rem);
+      font-weight: 800;
+      line-height: 1.4;
+      color: #ffffff;
+    }
+
+    .quiz-options-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .quiz-option-btn {
+      text-align: left;
+      padding: 12px 18px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #f8fafc;
+      font-size: clamp(1.04rem, min(1.3vw, 1.95vh), 1.32rem);
+      font-weight: 600;
+      line-height: 1.38;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .quiz-option-btn:hover:not(:disabled) {
+      background: rgba(30, 58, 138, 0.8);
+      border-color: var(--gold-star);
+      transform: translateY(-2px);
+    }
+
+    .quiz-option-btn.correct {
+      background: rgba(6, 95, 70, 0.92);
+      border-color: #34d399;
+      color: #ecfdf5;
+      box-shadow: 0 0 22px rgba(52, 211, 153, 0.45);
+    }
+
+    .quiz-option-btn.wrong {
+      background: rgba(153, 27, 27, 0.92);
+      border-color: #f87171;
+      color: #fef2f2;
+    }
+
+    .quiz-option-btn:disabled {
+      cursor: default;
+    }
+
+    .trap-decoder-box {
+      display: none;
+      padding: 12px 18px;
+      background: rgba(17, 24, 39, 0.96);
+      border-left: 5px solid var(--gold-star);
+      border-top: 1px solid rgba(250, 204, 21, 0.35);
+      border-right: 1px solid rgba(250, 204, 21, 0.35);
+      border-bottom: 1px solid rgba(250, 204, 21, 0.35);
+      animation: slideFadeIn 0.3s ease;
+    }
+
+    .trap-decoder-box.show {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .btn-next-q {
+      flex-shrink: 0;
+      padding: 10px 22px;
+      font-weight: 800;
+      font-size: 1.05rem;
+      background: var(--gold-star);
+      color: #060b19;
+      border: none;
+      cursor: pointer;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    }
+
+    @keyframes screenShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-10px, 6px); }
+      40% { transform: translate(10px, -6px); }
+      60% { transform: translate(-8px, -4px); }
+      80% { transform: translate(8px, 4px); }
+    }
+
+    .shake-active {
+      animation: screenShake 0.42s ease-in-out;
+    }
+
+    /* --- SLIDE 10: FINALE CẢM ƠN --- */
+    .finale-center {
+      margin: auto;
+      text-align: center;
+      pointer-events: auto;
+      max-width: 920px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .metallic-thankyou {
+      font-size: clamp(1.95rem, min(3.8vw, 5vh), 3.4rem);
+      font-weight: 900;
+      text-transform: uppercase;
+      line-height: 1.2;
+      background: linear-gradient(90deg, #fef08a 0%, #facc15 30%, #ffffff 50%, #f59e0b 75%, #fef08a 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: shineGold 3.2s linear infinite;
+      filter: drop-shadow(0 4px 22px rgba(250, 204, 21, 0.45));
+    }
+
+    @keyframes shineGold {
+      to { background-position: 200% center; }
+    }
+
+    .finale-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+      margin-top: 6px;
+    }
+
+    .btn-finale {
+      padding: 13px 26px;
+      font-size: 1.06rem;
+      font-weight: 800;
+      cursor: pointer;
+      border: none;
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+      transition: transform 0.2s ease;
+    }
+
+    .btn-finale:hover {
+      transform: scale(1.05);
+    }
+
+    /* ==========================================================================
+       6. THANH ĐIỀU KHIỂN ĐÁY MÀN HÌNH (ẨN/HIỆN BẰNG PHÍM H)
+       ========================================================================== */
+    #bottom-hud {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 16px;
+      background: rgba(6, 11, 25, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      backdrop-filter: blur(12px);
+      clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%, 0 10px);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.75);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    #bottom-hud.hidden-hud {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 120%);
+    }
+
+    .hud-btn {
+      background: rgba(30, 41, 59, 0.88);
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      padding: 6px 13px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: all 0.15s ease;
+    }
+
+    .hud-btn:hover {
+      background: var(--cyan-optic);
+      color: #060b19;
+    }
+
+    .hud-counter {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: var(--gold-star);
+      white-space: nowrap;
+    }
+
+    .slide-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .slide-dot {
+      width: 18px;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.32);
+      border-radius: 3px;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    .slide-dot.active {
+      width: 30px;
+      background: var(--gold-star);
+      box-shadow: 0 0 10px var(--gold-star);
+    }
+
+    .slide-dot.visited {
+      background: rgba(56, 189, 248, 0.72);
+    }
+
+    /* ==========================================================================
+       7. RESPONSIVE TRÊN MÀN HÌNH NHỎ / DI ĐỘNG
+       ========================================================================== */
+    @media (max-width: 960px) {
+      .split-layout,
+      .dual-bottom-grid,
+      .shield-principles,
+      .quiz-options-grid {
+        grid-template-columns: 1fr;
+      }
+      .role-card {
+        flex: 1 1 100%;
+        max-width: 100%;
+      }
+      .hero-center {
+        margin: auto;
+        align-items: center;
+        text-align: center;
+      }
+      .slide-dots {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- SÂN KHẤU CANVAS HOẠT HỌA 60FPS -->
+  <canvas id="bg-canvas"></canvas>
+  <div class="hud-vignette"></div>
+
+  <!-- THANH TỌA ĐỘ TÁC CHIẾN PHÍA TRÊN -->
+  <header class="top-hud">
+    <div class="top-hud-badge">
+      <span class="pulse-dot"></span>
+      <span>GDQP &amp; AN 12 • KẾT NỐI TRI THỨC VỚI CUỘC SỐNG</span>
+    </div>
+    <div class="top-hud-badge" id="hud-slide-indicator">
+      SLIDE 01 / 10 • NHỊP 1 / 2
+    </div>
+  </header>
+
+  <!-- KHU VỰC HIỂN THỊ NỘI DUNG 10 SLIDE -->
+  <main id="stage-ui">
+
+    <!-- ================= SLIDE 1: MỞ MÀN ĐIỆN ẢNH ================= -->
+    <section class="slide-layer active" data-slide="0" data-beats="2">
+      <div class="hero-center">
+        <div class="slide-kicker">BÀI 4 • GIÁO DỤC QUỐC PHÒNG VÀ AN NINH 12</div>
+        <h1 class="glitch-title">
+          CHIẾN LƯỢC<br>"DIỄN BIẾN HOÀ BÌNH"
+        </h1>
+        <div class="hero-subtitle beat-item" data-beat="2">
+          CUỘC CHIẾN KHÔNG TIẾNG SÚNG • TỔ 2 THUYẾT TRÌNH
+        </div>
+        <button class="btn-cta-secret beat-item" data-beat="2" id="btn-start-mission">
+          KÍCH HOẠT HỒ SƠ MẬT ▶
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= SLIDE 2: 1. ÂM MƯU, THỦ ĐOẠN - a, ÂM MƯU ================= -->
+    <section class="slide-layer" data-slide="1" data-beats="4">
+      <div class="slide-header">
+        <div class="slide-kicker">1. ÂM MƯU, THỦ ĐOẠN THỰC HIỆN CHIẾN LƯỢC "DIỄN BIẾN HOÀ BÌNH"</div>
+        <h2 class="slide-title">a, <span class="highlight-red">ÂM MƯU</span> CỐT LÕI (3 MẮT XÍCH DOMINO)</h2>
+      </div>
+
+      <div class="split-layout">
+        <div class="cards-stack">
+          <div class="tech-card red-accent beat-item" data-beat="2">
+            <div class="card-heading">
+              <span class="step-badge">01</span>
+              <span>Xoá bỏ vai trò lãnh đạo của Đảng Cộng sản Việt Nam</span>
+            </div>
+            <p class="card-desc">
+              Mũi tấn công tiên quyết nhằm <span class="keyword-pill">vô hiệu hoá hạt nhân lãnh đạo</span>, làm mất phương hướng chính trị của toàn bộ hệ thống chính trị.
+            </p>
+          </div>
+
+          <div class="tech-card red-accent beat-item" data-beat="3">
+            <div class="card-heading">
+              <span class="step-badge">02</span>
+              <span>Xoá bỏ chế độ xã hội chủ nghĩa</span>
+            </div>
+            <p class="card-desc">
+              Làm sụp đổ nền tảng <span class="keyword-pill">Nhà nước pháp quyền XHCN</span> của Nhân dân, do Nhân dân, vì Nhân dân; phủ nhận thành quả cách mạng.
+            </p>
+          </div>
+
+          <div class="tech-card gold-accent beat-item" data-beat="4">
+            <div class="card-heading">
+              <span class="step-badge" style="background: var(--gold-star); color: #060b19;">03</span>
+              <span style="color: var(--gold-star);">Lái nước ta đi theo con đường tư bản chủ nghĩa</span>
+            </div>
+            <p class="card-desc">
+              Mục tiêu bao trùm cuối cùng: Chuyển hoá hoàn toàn chế độ chính trị – xã hội và <span class="keyword-pill gold">lệ thuộc vào chủ nghĩa đế quốc</span>.
+            </p>
+          </div>
+        </div>
+        <div></div>
+      </div>
+    </section>
+
+    <!-- ================= SLIDE 3: b, THỦ ĐOẠN - 5 VAI TRÒ MŨI NHỌN ================= -->
+    <section class="slide-layer" data-slide="2" data-beats="6">
+      <div class="slide-header">
+        <div class="slide-kicker">1. ÂM MƯU, THỦ ĐOẠN THỰC HIỆN CHIẾN LƯỢC "DIỄN BIẾN HOÀ BÌNH"</div>
+        <h2 class="slide-title">b, <span class="highlight-gold">THỦ ĐOẠN</span> — 5 VAI TRÒ MŨI NHỌN (HÌNH 4.1 SGK)</h2>
+      </div>
+
+      <div class="orbit-cards-grid">
+        <div class="tech-card beat-item role-card" data-beat="2" style="border-color: #f59e0b;">
+          <span class="role-tag" style="background: rgba(245, 158, 11, 0.28); color: #fcd34d;">1. HÀNG ĐẦU</span>
+          <div class="role-title">Chính trị, tư tưởng</div>
+          <div class="role-detail">Phá vỡ nền tảng tư tưởng, đòi đa nguyên đa đảng.</div>
+        </div>
+
+        <div class="tech-card beat-item role-card" data-beat="3" style="border-color: #10b981;">
+          <span class="role-tag" style="background: rgba(16, 185, 129, 0.28); color: #6ee7b7;">2. MŨI NHỌN</span>
+          <div class="role-title">Kinh tế</div>
+          <div class="role-detail">Chuyển hoá kinh tế thị trường chệch hướng XHCN.</div>
+        </div>
+
+        <div class="tech-card beat-item role-card" data-beat="4" style="border-color: #f43f5e;">
+          <span class="role-tag" style="background: rgba(244, 63, 94, 0.28); color: #fda4af;">3. NGÒI NỔ</span>
+          <div class="role-title">Dân tộc, tôn giáo</div>
+          <div class="role-detail">Kích động chia rẽ khối đại đoàn kết, tạo điểm nóng.</div>
+        </div>
+
+        <div class="tech-card beat-item role-card" data-beat="5" style="border-color: #06b6d4;">
+          <span class="role-tag" style="background: rgba(6, 182, 212, 0.28); color: #67e8f9;">4. CÔ LẬP</span>
+          <div class="role-title">Ngoại giao</div>
+          <div class="role-detail">Hạ thấp uy tín quốc tế, chia rẽ quan hệ đối ngoại.</div>
+        </div>
+
+        <div class="tech-card beat-item role-card" data-beat="6" style="border-color: #3b82f6;">
+          <span class="role-tag" style="background: rgba(59, 130, 246, 0.28); color: #93c5fd;">5. RĂN ĐE</span>
+          <div class="role-title">Quân sự</div>
+          <div class="role-detail">Răn đe, hậu thuẫn bạo loạn, sẵn sàng can thiệp vũ trang.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SLIDE 4: b, THỦ ĐOẠN VỀ CHÍNH TRỊ & TƯ TƯỞNG ================= -->
+    <section class="slide-layer" data-slide="3" data-beats="3">
+      <div class="slide-header">
+        <div class="slide-kicker">b, THỦ ĐOẠN THỰC HIỆN • LĨNH VỰC HÀNG ĐẦU</div>
+        <h2 class="slide-title">THỦ ĐOẠN VỀ <span class="highlight-gold">CHÍNH TRỊ</span> &amp; <span class="highlight-red">TƯ TƯỞNG</span></h2>
+      </div>
+
+      <div class="dual-bottom-grid">
+        <div class="tech-card red-accent beat-item" data-beat="2">
+          <div class="card-heading" style="color: #fca5a5;">
+            <span>⚡ THỦ ĐOẠN VỀ CHÍNH TRỊ</span>
+          </div>
+          <ul class="bullet-list">
+            <li>Thổi phồng sơ hở, khuyết điểm trong quản lý để <span class="keyword-pill">chia rẽ Nhân dân với Đảng</span> và Nhà nước.</li>
+            <li>Kích động, hậu thuẫn các phần tử cơ hội; công khai đòi <span class="keyword-pill">"đa nguyên chính trị, đa đảng đối lập"</span>.</li>
+          </ul>
+        </div>
+
+        <div class="tech-card gold-accent beat-item" data-beat="3">
+          <div class="card-heading" style="color: var(--gold-star);">
+            <span>🛡️ THỦ ĐOẠN VỀ TƯ TƯỞNG</span>
+          </div>
+          <ul class="bullet-list">
+            <li>Xuyên tạc, phủ nhận <span class="keyword-pill gold">chủ nghĩa Marx – Lenin</span>, tư tưởng Hồ Chí Minh và thành tựu cách mạng.</li>
+            <li>Du nhập lối sống tư sản làm <span class="keyword-pill gold">phai mờ bản sắc văn hoá</span> dân tộc.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SLIDE 5: b, THỦ ĐOẠN VỀ KINH TẾ & VĂN HOÁ ================= -->
+    <section class="slide-layer" data-slide="4" data-beats="3">
+      <div class="slide-header">
+        <div class="slide-kicker">b, THỦ ĐOẠN THỰC HIỆN • MŨI NHỌN KINH TẾ &amp; XÂM LĂNG VĂN HOÁ</div>
+        <h2 class="slide-title">THỦ ĐOẠN VỀ <span class="highlight-gold">KINH TẾ</span> &amp; <span class="highlight-red">VĂN HOÁ</span></h2>
+      </div>
+
+      <div class="dual-bottom-grid">
+        <div class="tech-card beat-item" data-beat="2" style="border-color: #10b981;">
+          <div class="card-heading" style="color: #6ee7b7;">
+            <span>⚙️ THỦ ĐOẠN VỀ KINH TẾ (MŨI NHỌN)</span>
+          </div>
+          <ul class="bullet-list">
+            <li>Lợi dụng đầu tư, liên doanh, viện trợ để chuyển hoá kinh tế nước ta <span class="keyword-pill">chệch hướng XHCN</span>.</li>
+            <li>Thúc đẩy <span class="keyword-pill">"tự do hoá, tư nhân hoá"</span> nhằm xoá bỏ vai trò chủ đạo của kinh tế nhà nước.</li>
+          </ul>
+        </div>
+
+        <div class="tech-card red-accent beat-item" data-beat="3">
+          <div class="card-heading" style="color: #f9a8d4;">
+            <span>🎭 THỦ ĐOẠN VỀ VĂN HOÁ</span>
+          </div>
+          <ul class="bullet-list">
+            <li>Truyền bá lối sống thực dụng, ăn chơi, vụ lợi, đề cao vật chất cá nhân.</li>
+            <li>Tác động vào giới trẻ nhằm tạo ra một <span class="keyword-pill">"thế hệ mất gốc"</span>, xa rời truyền thống cha ông.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SLIDE 6: b, THỦ ĐOẠN DÂN TỘC, TÔN GIÁO & QP-AN ================= -->
+    <section class="slide-layer" data-slide="5" data-beats="3">
+      <div class="slide-header">
+        <div class="slide-kicker">b, THỦ ĐOẠN THỰC HIỆN • NGÒI NỔ &amp; VÔ HIỆU HOÁ LLVT</div>
+        <h2 class="slide-title"><span class="highlight-red">DÂN TỘC, TÔN GIÁO</span> &amp; <span class="highlight-gold">QUỐC PHÒNG, AN NINH</span></h2>
+      </div>
+
+      <div class="dual-bottom-grid">
+        <div class="tech-card red-accent beat-item" data-beat="2">
+          <div class="card-heading" style="color: #fda4af;">
+            <span>🔥 DÂN TỘC, TÔN GIÁO (NGÒI NỔ)</span>
+          </div>
+          <ul class="bullet-list">
+            <li>Truyền đạo trái pháp luật (như <span class="keyword-pill">Hội thánh Đức Chúa trời</span>), kích động tạo điểm nóng.</li>
+            <li>Vu cáo Việt Nam <span class="keyword-pill">"vi phạm dân chủ, nhân quyền"</span> để kêu gọi can thiệp từ bên ngoài.</li>
+          </ul>
+        </div>
+
+        <div class="tech-card gold-accent beat-item" data-beat="3">
+          <div class="card-heading" style="color: var(--gold-star);">
+            <span>🎖️ QUỐC PHÒNG, AN NINH</span>
+          </div>
+          <ul class="bullet-list">
+            <li>Tuyên truyền đòi <span class="keyword-pill gold">"phi chính trị hoá"</span> Quân đội nhân dân và Công an nhân dân.</li>
+            <li>Âm mưu tách lực lượng vũ trang khỏi <span class="keyword-pill gold">sự lãnh đạo của Đảng</span>, làm mất sức chiến đấu.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SLIDE 7: b, THỦ ĐOẠN TRÊN KHÔNG GIAN MẠNG ================= -->
+    <section class="slide-layer" data-slide="6" data-beats="3">
+      <div class="slide-header">
+        <div class="slide-kicker">b, THỦ ĐOẠN THỰC HIỆN • MẶT TRẬN PHI TRUYỀN THỐNG (HÌNH 4.3 SGK)</div>
+        <h2 class="slide-title">THỦ ĐOẠN TRÊN <span class="highlight-red">KHÔNG GIAN MẠNG</span></h2>
+        <div class="cyber-header-note beat-item" data-beat="2">
+          ⚠️ Lợi dụng mạng xã hội, <strong style="color: var(--gold-star);">Bot-farm</strong> cắt ghép hình ảnh, tung tin giả trước các sự kiện nhạy cảm với 7 chiêu bài:
+        </div>
+      </div>
+
+      <div class="cyber-toxic-bar beat-item" data-beat="3">
+        <div class="toxic-chip">1. BÔI NHỌ</div>
+        <div class="toxic-chip">2. SUY DIỄN</div>
+        <div class="toxic-chip">3. LỪA ĐẢO</div>
+        <div class="toxic-chip">4. KÍCH ĐỘNG</div>
+        <div class="toxic-chip">5. NÓI XẤU</div>
+        <div class="toxic-chip">6. CHỐNG PHÁ</div>
+        <div class="toxic-chip">7. NÓI SAI SỰ THẬT</div>
+      </div>
+    </section>
+
+    <!-- ================= SLIDE 8: TỔNG KẾT & GIẢI PHÁP TỰ VỆ ================= -->
+    <section class="slide-layer" data-slide="7" data-beats="4">
+      <div class="slide-header">
+        <div class="slide-kicker">TỔNG KẾT &amp; TRÁCH NHIỆM HỌC SINH THPT</div>
+        <h2 class="slide-title">KÍCH HOẠT <span class="highlight-gold">LÁ CHẮN THẾ HỆ TRẺ</span></h2>
+      </div>
+
+      <div class="shield-principles">
+        <div class="tech-card gold-accent beat-item" data-beat="2">
+          <div class="card-heading" style="color: var(--gold-star);">
+            <span class="step-badge" style="background: var(--gold-star); color: #060b19;">01</span>
+            <span>Tỉnh táo kiểm chứng</span>
+          </div>
+          <p class="card-desc">
+            Không chia sẻ tin giả, tin chưa kiểm chứng; chủ động nhận diện chiêu bài <span class="keyword-pill gold">"tự diễn biến", "tự chuyển hoá"</span> trên mạng xã hội.
+          </p>
+        </div>
+
+        <div class="tech-card beat-item" data-beat="3" style="border-color: var(--cyan-optic);">
+          <div class="card-heading" style="color: #7dd3fc;">
+            <span class="step-badge" style="background: var(--cyan-optic); color: #060b19;">02</span>
+            <span>Giữ gìn bản sắc</span>
+          </div>
+          <p class="card-desc">
+            Xây dựng lối sống đẹp, có lý tưởng; bài trừ văn hoá phẩm độc hại, <span class="keyword-pill">tự hào truyền thống dân tộc</span> Việt Nam.
+          </p>
+        </div>
+
+        <div class="tech-card red-accent beat-item" data-beat="4">
+          <div class="card-heading" style="color: #fca5a5;">
+            <span class="step-badge">03</span>
+            <span>Vững vàng niềm tin</span>
+          </div>
+          <p class="card-desc">
+            Tin tưởng vào sự lãnh đạo của Đảng; ra sức học tập, rèn luyện <span class="keyword-pill">sẵn sàng bảo vệ Tổ quốc</span> trong tình hình mới.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SLIDE 9: MINI-GAME LÁ CHẮN THÉP ================= -->
+    <section class="slide-layer" data-slide="8" data-beats="1">
+      <div class="slide-header">
+        <div class="slide-kicker">KIỂM TRA NHẬN THỨC TƯƠNG TÁC • 6 THỬ THÁCH</div>
+        <h2 class="slide-title">MINI-GAME: <span class="highlight-gold">"LÁ CHẮN THÉP"</span></h2>
+      </div>
+
+      <div class="quiz-wrapper" id="quiz-container">
+        <div class="quiz-hud-bar">
+          <div class="quiz-stat" style="color: var(--cyan-optic);" id="quiz-progress-label">CÂU HỎI 1 / 6</div>
+          <div class="quiz-stat" style="color: var(--gold-star);" id="quiz-score-label">ĐIỂM: 0 • COMBO: 0x 🔥</div>
+        </div>
+
+        <div class="quiz-question-box">
+          <div class="quiz-q-text" id="quiz-question-text">Đang tải câu hỏi...</div>
+        </div>
+
+        <div class="quiz-options-grid" id="quiz-options-grid"></div>
+
+        <div class="trap-decoder-box" id="trap-decoder-box">
+          <div>
+            <div style="font-weight: 800; color: var(--gold-star); font-size: clamp(1rem, 1.25vw, 1.15rem); margin-bottom: 4px;">
+              🔍 GIẢI MÃ BẪY TƯ DUY:
+            </div>
+            <div style="font-size: clamp(1.04rem, min(1.3vw, 1.95vh), 1.3rem); line-height: 1.4; color: #f8fafc;" id="trap-decoder-text"></div>
+          </div>
+          <button class="btn-next-q" id="btn-next-question">TIẾP THEO ▶</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SLIDE 10: SLIDE KẾT THÚC & CẢM ƠN HOÀNH TRÁNG ================= -->
+    <section class="slide-layer" data-slide="9" data-beats="1">
+      <div class="finale-center">
+        <div class="slide-kicker" style="background: rgba(250, 204, 21, 0.22); border-color: var(--gold-star);">
+          TỔ 2 • HOÀN THÀNH PHẦN THUYẾT TRÌNH GDQP 12
+        </div>
+        <h2 class="metallic-thankyou">
+          CẢM ƠN THẦY VÀ CÁC BẠN<br>ĐÃ LẮNG NGHE!
+        </h2>
+        <p style="font-size: clamp(1.12rem, min(1.48vw, 2.15vh), 1.42rem); line-height: 1.5; color: #f8fafc; background: rgba(6, 11, 25, 0.86); padding: 14px 28px; border: 1px solid rgba(56, 189, 248, 0.5); border-radius: 6px;">
+          <strong>Nhóm thực hiện: Tổ 2</strong><br>
+          Nội dung: 1. Âm mưu, thủ đoạn thực hiện chiến lược "Diễn biến hoà bình"
+        </p>
+        <div class="finale-actions">
+          <button class="btn-finale" id="btn-fireworks" style="background: linear-gradient(135deg, #dc2626, #f59e0b); color: #fff; box-shadow: 0 0 25px rgba(220, 38, 38, 0.6);">
+            BẮN THÊM PHÁO HOA 🎉
+          </button>
+          <button class="btn-finale" id="btn-restart" style="background: rgba(15, 23, 42, 0.92); color: var(--cyan-optic); border: 1px solid var(--cyan-optic);">
+            XEM LẠI TỪ ĐẦU ↺
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- THANH ĐIỀU KHIỂN ĐÁY MÀN HÌNH (ẨN/HIỆN BẰNG PHÍM H) -->
+  <nav id="bottom-hud" aria-label="Điều khiển trình chiếu">
+    <button class="hud-btn" id="btn-prev" title="Lùi lại (Mũi tên trái)">◀ LÙI</button>
+    <div class="hud-counter" id="hud-beat-counter">Slide 1/10 • Nhịp 1/2</div>
+    <div class="slide-dots" id="slide-dots"></div>
+    <button class="hud-btn" id="btn-next" title="Tiếp theo (Space / Mũi tên phải)">TIẾN ▶</button>
+    <button class="hud-btn" id="btn-sound" title="Bật/Tắt hiệu ứng âm thanh">🔊 ÂM THANH</button>
+  </nav>
+
+  <script>
+    /* ==========================================================================
+       PHẦN 1: BỘ TỔNG HỢP ÂM THANH WEB AUDIO API (KHÔNG CẦN FILE ÂM THANH NGOÀI)
+       ========================================================================== */
+    class TacticalAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      playBeatPulse() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.11);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.14);
+      }
+
+      playSlideRadar() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(620, now + 0.22);
+        gain.gain.setValueAtTime(0.11, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.26);
+      }
+
+      playShieldImpact() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.24);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.27);
+      }
+
+      playWrongBuzz() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(135, now);
+        osc.frequency.linearRampToValueAtTime(85, now + 0.35);
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.4);
+      }
+
+      playSuccessChime() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, idx) => {
+          const now = this.ctx.currentTime + idx * 0.08;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        });
+      }
+
+      playFireworkBoom() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = this.ctx.sampleRate * 0.32;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.09));
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(480, now);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.16, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+      }
+    }
+
+    const sfx = new TacticalAudioEngine();
+
+    /* ==========================================================================
+       PHẦN 2: DỮ LIỆU MINI-GAME "LÁ CHẮN THÉP" (6 CÂU HỎI CÓ ĐÁNH ĐỐ)
+       ========================================================================== */
+    const QUIZ_QUESTIONS = [
+      {
+        q: 'Câu 1 (Khởi động): Mục tiêu cuối cùng, bao trùm của chiến lược "Diễn biến hoà bình" đối với Việt Nam là gì?',
+        options: [
+          'A. Gây xung đột biên giới cục bộ để buộc Việt Nam nhượng bộ về lãnh thổ.',
+          'B. Xoá bỏ vai trò lãnh đạo của Đảng, xoá bỏ chế độ XHCN, lái nước ta theo con đường TBCN.',
+          'C. Chỉ tập trung kìm hãm tốc độ tăng trưởng kinh tế đối ngoại của nước ta.',
+          'D. Thúc đẩy giao lưu văn hoá nhằm hoà nhập hoàn toàn vào các tổ chức khu vực.'
+        ],
+        answer: 1,
+        explanation: 'Âm mưu cốt lõi gồm 3 mắt xích liên hoàn: (1) Xoá bỏ vai trò lãnh đạo của Đảng CSVN → (2) Xoá bỏ chế độ XHCN → (3) Lái nước ta đi theo con đường tư bản chủ nghĩa.'
+      },
+      {
+        q: 'Câu 2 (Nhận diện vai trò - Hình 4.1): Trong 5 mũi nhọn thủ đoạn, địch xác định lĩnh vực nào là "mũi nhọn" và lĩnh vực nào là "ngòi nổ"?',
+        options: [
+          'A. Chính trị là mũi nhọn – Ngoại giao là ngòi nổ.',
+          'B. Quân sự là mũi nhọn – Kinh tế là ngòi nổ.',
+          'C. Kinh tế là mũi nhọn – Dân tộc, tôn giáo là ngòi nổ.',
+          'D. Dân tộc, tôn giáo là mũi nhọn – Chính trị, tư tưởng là ngòi nổ.'
+        ],
+        answer: 2,
+        explanation: 'Theo sơ đồ Hình 4.1 SGK: Chính trị, tư tưởng là HÀNG ĐẦU; Kinh tế là MŨI NHỌN; Dân tộc, tôn giáo là NGÒI NỔ; Ngoại giao để CÔ LẬP; Quân sự để RĂN ĐE.'
+      },
+      {
+        q: 'Câu 3 (Đánh đố phân biệt từ khoá): Thủ đoạn nào sau đây thuộc lĩnh vực Quốc phòng, an ninh chứ KHÔNG phải lĩnh vực Chính trị?',
+        options: [
+          'A. Đòi thực hiện "đa nguyên chính trị, đa đảng đối lập".',
+          'B. Thổi phồng khuyết điểm để chia rẽ Nhân dân với Đảng và Nhà nước.',
+          'C. Đòi "phi chính trị hoá" Quân đội nhân dân và Công an nhân dân.',
+          'D. Phủ nhận chủ nghĩa Marx – Lenin và tư tưởng Hồ Chí Minh.'
+        ],
+        answer: 2,
+        explanation: 'Cẩn thận bẫy chữ "chính trị"! Cụm từ "phi chính trị hoá" Quân đội và Công an thuộc lĩnh vực Quốc phòng, an ninh nhằm tách LLVT khỏi sự lãnh đạo của Đảng.'
+      },
+      {
+        q: 'Câu 4 (Tình huống không gian mạng): Việc các trang phản động cắt ghép hình ảnh, tung tin giả về cán bộ địa phương trước sự kiện nhạy cảm nhằm mục đích sâu xa nhất là gì?',
+        options: [
+          'A. Gieo rắc sự hoài nghi, gây bất ổn an ninh chính trị và chia rẽ khối đoàn kết giữa Đảng với Nhân dân.',
+          'B. Đơn thuần chỉ để câu lượt xem và tăng tương tác thương mại cho trang mạng.',
+          'C. Giúp người dân tiếp cận thông tin đa chiều, khách quan hơn báo chí chính thống.',
+          'D. Thử nghiệm tốc độ lan truyền của các thuật toán trí tuệ nhân tạo.'
+        ],
+        answer: 0,
+        explanation: '7 chiêu bài trên không gian mạng (bôi nhọ, suy diễn, lừa đảo, kích động, nói xấu, chống phá, nói sai sự thật) đều nhằm làm xói mòn niềm tin của Nhân dân với Đảng và chế độ.'
+      },
+      {
+        q: 'Câu 5 (Đánh đố cơ chế kinh tế): Tại sao trong thủ đoạn về kinh tế, các thế lực thù địch lại ra sức thúc đẩy "tự do hoá, tư nhân hoá"?',
+        options: [
+          'A. Nhằm giúp doanh nghiệp Việt Nam dễ dàng xuất khẩu hàng hoá sang châu Âu.',
+          'B. Nhằm làm chệch hướng kinh tế thị trường định hướng XHCN và xoá bỏ vai trò chủ đạo của kinh tế nhà nước.',
+          'C. Nhằm thu hút thêm nguồn vốn viện trợ nhân đạo không hoàn lại.',
+          'D. Nhằm xoá bỏ hoàn toàn sự tồn tại của thành phần kinh tế tư nhân.'
+        ],
+        answer: 1,
+        explanation: 'Khi kinh tế nhà nước mất vai trò chủ đạo và kinh tế tư nhân bị các tập đoàn nước ngoài chi phối, nền kinh tế sẽ chuyển hoá chệch hướng XHCN.'
+      },
+      {
+        q: 'Câu 6 (Tư duy chuỗi thủ đoạn): Đâu là trình tự thủ đoạn thâm độc mà địch thường áp dụng trên lĩnh vực Dân tộc, tôn giáo?',
+        options: [
+          'A. Kêu gọi can thiệp quân sự → Đàm phán ngoại giao → Xây dựng cơ sở tôn giáo hợp pháp.',
+          'B. Đầu tư phát triển kinh tế vùng cao → Xoá bỏ phong tục tập quán → Thành lập đảng đối lập.',
+          'C. Phát triển tôn giáo trái pháp luật → Kích động biểu tình, vượt biên tạo điểm nóng → Vu cáo Việt Nam "vi phạm nhân quyền" để kêu gọi bên ngoài can thiệp.',
+          'D. "Phi chính trị hoá" lực lượng vũ trang → Chuyển hoá kinh tế nhà nước → Bôi nhọ trên mạng xã hội.'
+        ],
+        answer: 2,
+        explanation: 'Đây là chuỗi thủ đoạn "ngòi nổ" điển hình: Lợi dụng tín ngưỡng, truyền đạo trái phép (như Hội thánh Đức Chúa trời) → Kích động tạo điểm nóng → Lấy cớ "nhân quyền" để can thiệp.'
+      }
+    ];
+
+    /* ==========================================================================
+       PHẦN 3: TOẠ ĐỘ ĐỊA LÝ BẢN ĐỒ VIỆT NAM (CHỮ S + HOÀNG SA + TRƯỜNG SA)
+       ========================================================================== */
+    const VN_MAINLAND_COORDS = [
+      [105.33, 23.38], [105.85, 23.18], [106.72, 22.85], [107.05, 21.82],
+      [108.05, 21.54], [107.12, 20.92], [106.62, 20.72], [106.15, 20.15],
+      [105.88, 19.72], [105.68, 18.85], [106.42, 17.95], [106.95, 17.02],
+      [107.62, 16.38], [108.24, 16.08], [108.82, 15.36], [109.22, 14.32],
+      [109.32, 13.38], [109.42, 12.88], [109.20, 12.22], [109.02, 11.58],
+      [108.15, 10.92], [107.12, 10.36], [106.72, 10.22], [106.28, 9.52],
+      [105.48, 9.02],  [104.78, 8.60],  [104.88, 9.48],  [105.12, 10.02],
+      [104.48, 10.42], [105.22, 10.92], [106.08, 11.24], [106.58, 11.78],
+      [107.52, 12.24], [107.45, 13.38], [107.56, 14.68], [107.35, 15.62],
+      [106.68, 16.48], [105.92, 17.45], [105.12, 18.55], [104.12, 19.38],
+      [104.65, 20.18], [103.85, 20.75], [102.92, 21.22], [102.15, 22.38],
+      [102.85, 22.72], [103.98, 22.52], [104.65, 22.82]
+    ];
+
+    const VN_ISLANDS_COORDS = [
+      { name: 'Đảo Phú Quốc', lon: 103.96, lat: 10.24, r: 4.2 },
+      { name: 'Côn Đảo', lon: 106.60, lat: 8.68, r: 3.2 },
+      { name: 'Đảo Phú Quý', lon: 108.94, lat: 10.52, r: 2.8 },
+      { name: 'Đảo Lý Sơn', lon: 109.12, lat: 15.38, r: 2.6 },
+      { name: 'Bạch Long Vĩ', lon: 107.73, lat: 20.13, r: 2.6 }
+    ];
+
+    const HOANG_SA_ISLANDS = [
+      [111.62, 16.53], [111.72, 16.45], [111.55, 16.38], [112.33, 16.83],
+      [112.73, 16.66], [112.26, 16.04], [111.20, 15.78]
+    ];
+
+    const TRUONG_SA_ISLANDS = [
+      [114.36, 11.42], [114.28, 11.08], [114.48, 10.72], [115.82, 10.73],
+      [113.84, 10.38], [114.22, 9.92],  [112.92, 9.55],  [113.70, 8.86],
+      [111.92, 8.64],  [111.68, 7.98],  [113.82, 7.92],  [115.50, 9.75]
+    ];
+
+    /* ==========================================================================
+       PHẦN 4: ENGINE ĐỒ HOẠ HTML5 CANVAS 60FPS (10 CẢNH HOẠT HỌA RIÊNG BIỆT)
+       ========================================================================== */
+    const canvas = document.getElementById('bg-canvas');
+    const ctx = canvas.getContext('2d');
+    const CANVAS_FONT = "'Segoe UI', Arial, Helvetica, sans-serif";
+
+    // Lớp tương thích roundRect cho mọi trình duyệt máy chiếu
+    if (ctx && !ctx.roundRect) {
+      ctx.roundRect = function (x, y, w, h, r) {
+        const radius = typeof r === 'number' ? r : 6;
+        this.moveTo(x + radius, y);
+        this.arcTo(x + w, y, x + w, y + h, radius);
+        this.arcTo(x + w, y + h, x, y + h, radius);
+        this.arcTo(x, y + h, x, y, radius);
+        this.arcTo(x, y, x + w, y, radius);
+        this.closePath();
+      };
+    }
+
+    let canvasWidth = window.innerWidth;
+    let canvasHeight = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resizeCanvas() {
+      canvasWidth = window.innerWidth;
+      canvasHeight = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = canvasWidth * dpr;
+      canvas.height = canvasHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // Trạng thái trình chiếu toàn cục
+    let currentSlide = 0;
+    let currentBeat = 1;
+    const totalSlides = 10;
+    const visitedSlides = new Set([0]);
+    let fireworks = [];
+    let autoFireworkTimer = 0;
+
+    function projectVietnamCoord(lon, lat, centerX, centerY, scale) {
+      const refLon = 108.5;
+      const refLat = 15.8;
+      const x = centerX + (lon - refLon) * scale * 0.94;
+      const y = centerY - (lat - refLat) * scale;
+      return [x, y];
+    }
+
+    function drawVietnamMap(cx, cy, scale, t, options = {}) {
+      const { showLabels = true, shieldMode = false } = options;
+      ctx.save();
+
+      // Vẽ đất liền chữ S Việt Nam
+      ctx.beginPath();
+      VN_MAINLAND_COORDS.forEach(([lon, lat], idx) => {
+        const [x, y] = projectVietnamCoord(lon, lat, cx, cy, scale);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.closePath();
+
+      const grad = ctx.createLinearGradient(cx - scale * 4, cy - scale * 7, cx + scale * 4, cy + scale * 7);
+      grad.addColorStop(0, 'rgba(220, 38, 38, 0.72)');
+      grad.addColorStop(0.5, 'rgba(185, 28, 28, 0.62)');
+      grad.addColorStop(1, 'rgba(250, 204, 21, 0.58)');
+      ctx.fillStyle = grad;
+      ctx.shadowColor = shieldMode ? '#facc15' : '#38bdf8';
+      ctx.shadowBlur = 18;
+      ctx.fill();
+
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#facc15';
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Ngôi sao vàng tại Thủ đô Hà Nội (105.85°Đ, 21.03°B)
+      const [hnX, hnY] = projectVietnamCoord(105.85, 21.03, cx, cy, scale);
+      drawFivePointStar(hnX, hnY, Math.max(5.5, scale * 0.25), '#facc15');
+      if (showLabels) {
+        ctx.font = `bold 13px ${CANVAS_FONT}`;
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'right';
+        ctx.fillText('HÀ NỘI', hnX - 10, hnY + 4);
+      }
+
+      // Các đảo ven bờ (Phú Quốc, Côn Đảo, Phú Quý, Lý Sơn, Bạch Long Vĩ)
+      VN_ISLANDS_COORDS.forEach((isl) => {
+        const [ix, iy] = projectVietnamCoord(isl.lon, isl.lat, cx, cy, scale);
+        ctx.beginPath();
+        ctx.arc(ix, iy, Math.max(2.2, isl.r * (scale / 28)), 0, Math.PI * 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fill();
+      });
+
+      // Quần đảo Hoàng Sa (TP. Đà Nẵng - Việt Nam)
+      const [hsCenterX, hsCenterY] = projectVietnamCoord(112.0, 16.4, cx, cy, scale);
+      const pulseR1 = (scale * 0.85) + Math.sin(t * 3) * 3;
+      ctx.beginPath();
+      ctx.arc(hsCenterX, hsCenterY, pulseR1, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      HOANG_SA_ISLANDS.forEach(([lon, lat]) => {
+        const [x, y] = projectVietnamCoord(lon, lat, cx, cy, scale);
+        ctx.beginPath();
+        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fill();
+      });
+
+      if (showLabels) {
+        ctx.font = `bold 13px ${CANVAS_FONT}`;
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'left';
+        ctx.fillText('QĐ. HOÀNG SA', hsCenterX + pulseR1 + 8, hsCenterY - 2);
+        ctx.font = `600 11px ${CANVAS_FONT}`;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('(TP. Đà Nẵng - Việt Nam)', hsCenterX + pulseR1 + 8, hsCenterY + 14);
+      }
+
+      // Quần đảo Trường Sa (Tỉnh Khánh Hoà - Việt Nam)
+      const [tsCenterX, tsCenterY] = projectVietnamCoord(113.8, 9.8, cx, cy, scale);
+      const pulseR2 = (scale * 1.15) + Math.cos(t * 3) * 3;
+      ctx.beginPath();
+      ctx.arc(tsCenterX, tsCenterY, pulseR2, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      TRUONG_SA_ISLANDS.forEach(([lon, lat]) => {
+        const [x, y] = projectVietnamCoord(lon, lat, cx, cy, scale);
+        ctx.beginPath();
+        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fill();
+      });
+
+      if (showLabels) {
+        ctx.font = `bold 13px ${CANVAS_FONT}`;
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'left';
+        ctx.fillText('QĐ. TRƯỜNG SA', tsCenterX + pulseR2 + 8, tsCenterY - 2);
+        ctx.font = `600 11px ${CANVAS_FONT}`;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('(Tỉnh Khánh Hoà - Việt Nam)', tsCenterX + pulseR2 + 8, tsCenterY + 14);
+      }
+
+      ctx.restore();
+    }
+
+    function drawFivePointStar(cx, cy, outerR, color) {
+      const innerR = outerR * 0.42;
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const angle = (i * Math.PI) / 5 - Math.PI / 2;
+        const x = cx + Math.cos(angle) * r;
+        const y = cy + Math.sin(angle) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawTacticalGrid(t) {
+      ctx.save();
+      const gridSize = 48;
+      const offsetX = (t * 14) % gridSize;
+      const offsetY = (t * 10) % gridSize;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.lineWidth = 1;
+
+      for (let x = -gridSize + offsetX; x < canvasWidth + gridSize; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvasHeight);
+        ctx.stroke();
+      }
+      for (let y = -gridSize + offsetY; y < canvasHeight + gridSize; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvasWidth, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // SLIDE 1: Cuộc xâm lăng thầm lặng (Bản đồ Việt Nam + Radar quét 360° + Sóng điện từ tím/đỏ)
+    function renderScene1(t) {
+      const mapCx = canvasWidth > 960 ? canvasWidth * 0.67 : canvasWidth * 0.5;
+      const mapCy = canvasHeight * 0.51;
+      const mapScale = Math.min(canvasWidth * 0.025, canvasHeight * 0.043, 30);
+
+      // Vòng radar 360 độ
+      ctx.save();
+      const maxRadarR = Math.min(canvasWidth * 0.34, canvasHeight * 0.42);
+      for (let i = 1; i <= 4; i++) {
+        ctx.beginPath();
+        ctx.arc(mapCx, mapCy, (maxRadarR * i) / 4, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+
+      // Tia quét radar quay tròn
+      const sweepAngle = t * 1.3;
+      const sweepGrad = ctx.createRadialGradient(mapCx, mapCy, 10, mapCx, mapCy, maxRadarR);
+      sweepGrad.addColorStop(0, 'rgba(56, 189, 248, 0.32)');
+      sweepGrad.addColorStop(1, 'rgba(56, 189, 248, 0.0)');
+      ctx.beginPath();
+      ctx.moveTo(mapCx, mapCy);
+      ctx.arc(mapCx, mapCy, maxRadarR, sweepAngle - 0.45, sweepAngle);
+      ctx.closePath();
+      ctx.fillStyle = sweepGrad;
+      ctx.fill();
+
+      // Luồng sóng điện từ tím/đỏ len lỏi từ ngoài vào
+      for (let w = 0; w < 6; w++) {
+        const ang = (w * Math.PI) / 3 + Math.sin(t * 0.6 + w) * 0.25;
+        const dist = maxRadarR * (1.08 - ((t * 0.24 + w * 0.17) % 0.72));
+        const wx = mapCx + Math.cos(ang) * dist;
+        const wy = mapCy + Math.sin(ang) * dist;
+        ctx.beginPath();
+        ctx.arc(wx, wy, 6 + Math.sin(t * 5 + w) * 2, 0, Math.PI * 2);
+        ctx.fillStyle = w % 2 === 0 ? 'rgba(239, 68, 68, 0.75)' : 'rgba(192, 132, 252, 0.75)';
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 14;
+        ctx.fill();
+      }
+      ctx.restore();
+
+      drawVietnamMap(mapCx, mapCy, mapScale, t, { showLabels: true });
+    }
+
+    // SLIDE 2: Cỗ máy Trojan & 3 Mắt xích Domino
+    function renderScene2(t) {
+      const cx = canvasWidth > 960 ? canvasWidth * 0.81 : canvasWidth * 0.5;
+      const cy = canvasHeight * 0.52;
+      const baseR = Math.min(canvasWidth * 0.12, canvasHeight * 0.2, 125);
+
+      ctx.save();
+      const ringColors = ['#facc15', '#38bdf8', '#ef4444'];
+      for (let i = 0; i < 3; i++) {
+        const r = baseR * (0.48 + i * 0.26);
+        const breached = currentBeat >= i + 2;
+        ctx.beginPath();
+        if (breached) {
+          ctx.arc(cx, cy, r, 0.35 + Math.sin(t * 3 + i) * 0.08, Math.PI * 2 - 0.35);
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
+        } else {
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.strokeStyle = ringColors[i];
+        }
+        ctx.lineWidth = breached ? 2.5 : 4;
+        ctx.stroke();
+
+        // Tia laser đỏ lao vào phá vỡ từng lớp bảo vệ theo từng nhịp
+        if (breached) {
+          const laserAngle = -Math.PI * 0.75 + i * 0.45;
+          const startX = cx + Math.cos(laserAngle) * (baseR * 1.65);
+          const startY = cy + Math.sin(laserAngle) * (baseR * 1.65);
+          const endX = cx + Math.cos(laserAngle) * r;
+          const endY = cy + Math.sin(laserAngle) * r;
+
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.lineTo(endX, endY);
+          ctx.strokeStyle = '#ff3b3b';
+          ctx.lineWidth = 3.2;
+          ctx.shadowColor = '#ef4444';
+          ctx.shadowBlur = 16;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          // Tia lửa tại điểm va chạm
+          ctx.beginPath();
+          ctx.arc(endX, endY, 5 + Math.sin(t * 14) * 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#fef08a';
+          ctx.fill();
+        }
+      }
+
+      // Lõi ngôi sao vàng quốc gia ở trung tâm
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseR * 0.28, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.9)';
+      ctx.fill();
+      drawFivePointStar(cx, cy, baseR * 0.19, '#facc15');
+      ctx.restore();
+    }
+
+    function drawNodeVectorIcon(type, x, y) {
+      ctx.save();
+      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      if (type === 'star') {
+        drawFivePointStar(x, y, 10, '#ffffff');
+      } else if (type === 'econ') {
+        ctx.beginPath();
+        ctx.moveTo(x - 10, y + 7);
+        ctx.lineTo(x - 3, y);
+        ctx.lineTo(x + 3, y + 4);
+        ctx.lineTo(x + 10, y - 7);
+        ctx.stroke();
+      } else if (type === 'spark') {
+        ctx.beginPath();
+        ctx.moveTo(x, y - 10);
+        ctx.lineTo(x + 6, y + 8);
+        ctx.lineTo(x - 9, y - 2);
+        ctx.lineTo(x + 9, y - 2);
+        ctx.lineTo(x - 6, y + 8);
+        ctx.closePath();
+        ctx.stroke();
+      } else if (type === 'globe') {
+        ctx.beginPath();
+        ctx.arc(x, y, 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(x, y, 4.5, 10, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (type === 'shield') {
+        ctx.beginPath();
+        ctx.moveTo(x - 9, y - 8);
+        ctx.lineTo(x + 9, y - 8);
+        ctx.lineTo(x + 8, y + 2);
+        ctx.lineTo(x, y + 10);
+        ctx.lineTo(x - 8, y + 2);
+        ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // SLIDE 3: Sơ đồ Động 5 Vai Trò Thủ Đoạn (Hình 4.1 SGK)
+    function renderScene3(t) {
+      const cx = canvasWidth * 0.5;
+      const cy = canvasHeight * 0.37;
+      const rx = Math.min(canvasWidth * 0.32, 340);
+      const ry = Math.min(canvasHeight * 0.13, 98);
+
+      const nodes = [
+        { label: 'CHÍNH TRỊ, TƯ TƯỞNG', iconType: 'star', color: '#f59e0b', angle: -Math.PI * 0.85 },
+        { label: 'KINH TẾ', iconType: 'econ', color: '#10b981', angle: -Math.PI * 0.5 },
+        { label: 'DÂN TỘC, TÔN GIÁO', iconType: 'spark', color: '#f43f5e', angle: -Math.PI * 0.15 },
+        { label: 'NGOẠI GIAO', iconType: 'globe', color: '#06b6d4', angle: Math.PI * 0.22 },
+        { label: 'QUÂN SỰ', iconType: 'shield', color: '#3b82f6', angle: Math.PI * 0.78 }
+      ];
+
+      ctx.save();
+      nodes.forEach((n, idx) => {
+        if (currentBeat >= idx + 2) {
+          const nx = cx + Math.cos(n.angle) * rx;
+          const ny = cy + Math.sin(n.angle) * ry;
+
+          // Đường truyền năng lượng
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(nx, ny);
+          ctx.strokeStyle = n.color;
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+
+          // Hạt xung chạy dọc đường truyền
+          const p = (t * 0.9 + idx * 0.2) % 1;
+          const px = cx + (nx - cx) * p;
+          const py = cy + (ny - cy) * p;
+          ctx.beginPath();
+          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+
+          // Khối cầu vệ tinh
+          ctx.beginPath();
+          ctx.arc(nx, ny, 25, 0, Math.PI * 2);
+          ctx.fillStyle = n.color;
+          ctx.shadowColor = n.color;
+          ctx.shadowBlur = 18;
+          ctx.fill();
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          drawNodeVectorIcon(n.iconType, nx, ny);
+
+          // Nhãn tên mũi nhọn
+          ctx.font = `bold 15px ${CANVAS_FONT}`;
+          const textW = ctx.measureText(n.label).width + 26;
+          ctx.fillStyle = 'rgba(6, 11, 25, 0.92)';
+          ctx.strokeStyle = n.color;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(nx - textW / 2, ny - 58, textW, 26, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.fillText(n.label, nx, ny - 40);
+        }
+      });
+
+      // Lõi phản ứng trung tâm
+      ctx.beginPath();
+      ctx.arc(cx, cy, 46 + Math.sin(t * 4) * 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.9)';
+      ctx.shadowColor = '#dc2626';
+      ctx.shadowBlur = 24;
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      ctx.shadowBlur = 0;
+      ctx.font = `bold 14px ${CANVAS_FONT}`;
+      ctx.fillStyle = '#fef08a';
+      ctx.textAlign = 'center';
+      ctx.fillText('THỦ ĐOẠN', cx, cy - 3);
+      ctx.fillText('DBHB', cx, cy + 15);
+      ctx.restore();
+    }
+
+    // SLIDE 4: Mặt trận Chính trị & Tư tưởng (Cột trụ Nền tảng tư tưởng vững vàng)
+    function renderScene4(t) {
+      const cx = canvasWidth * 0.5;
+      const topY = canvasHeight * 0.21;
+      const botY = canvasHeight * 0.50;
+      const midY = (topY + botY) * 0.5;
+
+      ctx.save();
+      // Cột trụ sáng vàng giữ vững nền tảng
+      const colGrad = ctx.createLinearGradient(cx, topY, cx, botY);
+      colGrad.addColorStop(0, 'rgba(250, 204, 21, 0.15)');
+      colGrad.addColorStop(0.5, 'rgba(250, 204, 21, 0.42)');
+      colGrad.addColorStop(1, 'rgba(250, 204, 21, 0.15)');
+      ctx.fillStyle = colGrad;
+      ctx.fillRect(cx - 26, topY, 52, botY - topY);
+
+      // Các tia nhiễu đỏ từ hai bên lao vào bẻ cong nhưng bị bật ra
+      for (let i = -3; i <= 3; i++) {
+        const yOff = midY + i * 16;
+        const wave = Math.sin(t * 5 + i) * 14;
+        ctx.beginPath();
+        ctx.moveTo(cx - 240, yOff + wave);
+        ctx.quadraticCurveTo(cx - 120, yOff - wave, cx - 34, yOff);
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(cx + 240, yOff - wave);
+        ctx.quadraticCurveTo(cx + 120, yOff + wave, cx + 34, yOff);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      }
+
+      // Hộp tiêu đề NỀN TẢNG TƯ TƯỞNG rộng rãi giữa cột trụ
+      ctx.font = `bold 17px ${CANVAS_FONT}`;
+      const pillarLabel = 'NỀN TẢNG TƯ TƯỞNG';
+      const boxW = Math.max(290, ctx.measureText(pillarLabel).width + 76);
+      const boxH = 44;
+
+      ctx.fillStyle = 'rgba(6, 11, 25, 0.94)';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.2;
+      ctx.shadowColor = 'rgba(250, 204, 21, 0.45)';
+      ctx.shadowBlur = 18;
+      ctx.beginPath();
+      ctx.roundRect(cx - boxW / 2, midY - boxH / 2, boxW, boxH, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = '#facc15';
+      ctx.textAlign = 'center';
+      ctx.fillText(pillarLabel, cx, midY + 6);
+      ctx.restore();
+    }
+
+    // SLIDE 5: Mặt trận Kinh tế & Văn hoá (Bánh răng kinh tế & Vòng hào quang văn hoá)
+    function renderScene5(t) {
+      const leftX = canvasWidth * 0.27;
+      const rightX = canvasWidth * 0.73;
+      const cy = canvasHeight * 0.36;
+
+      ctx.save();
+      // Bên trái: Bánh răng kinh tế bị sợi dây đỏ kéo lệch nhưng vẫn quay đúng trục
+      ctx.save();
+      ctx.translate(leftX, cy);
+      ctx.rotate(t * 0.9);
+      const gearR = 46;
+      ctx.beginPath();
+      ctx.arc(0, 0, gearR, 0, Math.PI * 2);
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      for (let k = 0; k < 8; k++) {
+        const a = (k * Math.PI) / 4;
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(Math.cos(a) * gearR - 6, Math.sin(a) * gearR - 6, 12, 12);
+      }
+      ctx.restore();
+
+      // Sợi dây đỏ kéo lệch bên trái
+      ctx.beginPath();
+      ctx.moveTo(leftX - 130, cy - 28 + Math.sin(t * 4) * 10);
+      ctx.lineTo(leftX - 48, cy);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.font = `bold 15px ${CANVAS_FONT}`;
+      ctx.fillStyle = '#6ee7b7';
+      ctx.textAlign = 'center';
+      ctx.fillText('KINH TẾ ĐỊNH HƯỚNG XHCN', leftX, cy + 74);
+
+      // Bên phải: Cơn lốc văn hoá độc hại bị vòng hào quang truyền thống chặn lại
+      ctx.beginPath();
+      ctx.arc(rightX, cy, 54 + Math.sin(t * 3) * 3, 0, Math.PI * 2);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 16;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Vòng xoáy tím bên ngoài
+      for (let s = 0; s < 3; s++) {
+        ctx.beginPath();
+        ctx.arc(rightX, cy, 72 + s * 10, t * 2 + s, t * 2 + s + 1.4);
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.72)';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      }
+
+      drawFivePointStar(rightX, cy, 20, '#facc15');
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText('BẢN SẮC VĂN HOÁ DÂN TỘC', rightX, cy + 74);
+      ctx.restore();
+    }
+
+    // SLIDE 6: Dân tộc, Tôn giáo & Quốc phòng, An ninh
+    function renderScene6(t) {
+      const leftX = canvasWidth * 0.27;
+      const rightX = canvasWidth * 0.73;
+      const cy = canvasHeight * 0.36;
+
+      ctx.save();
+      // Bên trái: Ngòi nổ điểm nóng bị dập tắt
+      for (let i = 0; i < 8; i++) {
+        const ang = (i * Math.PI) / 4 + t;
+        const dist = 20 + ((t * 35 + i * 9) % 42);
+        ctx.beginPath();
+        ctx.arc(leftX + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 4, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.85)';
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(leftX, cy, 52, 0, Math.PI * 2);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.font = `bold 15px ${CANVAS_FONT}`;
+      ctx.fillStyle = '#fda4af';
+      ctx.textAlign = 'center';
+      ctx.fillText('DẬP TẮT "ĐIỂM NÓNG"', leftX, cy + 74);
+
+      // Bên phải: Lá chắn Quân đội & Công an nhân dân
+      ctx.beginPath();
+      ctx.moveTo(rightX - 42, cy - 42);
+      ctx.lineTo(rightX + 42, cy - 42);
+      ctx.lineTo(rightX + 36, cy + 12);
+      ctx.lineTo(rightX, cy + 48);
+      ctx.lineTo(rightX - 36, cy + 12);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(220, 38, 38, 0.85)';
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      drawFivePointStar(rightX, cy - 2, 18, '#facc15');
+      ctx.fillStyle = '#fef08a';
+      ctx.fillText('LLVT TRUNG THÀNH VỚI ĐẢNG', rightX, cy + 74);
+      ctx.restore();
+    }
+
+    // SLIDE 7: Mặt trận Không gian mạng (Quả địa cầu & 7 bong bóng độc hại sát ngay trên 7 ô)
+    const TOXIC_LABELS = [
+      'BÔI NHỌ', 'SUY DIỄN', 'LỪA ĐẢO', 'KÍCH ĐỘNG',
+      'NÓI XẤU', 'CHỐNG PHÁ', 'NÓI SAI SỰ THẬT'
+    ];
+
+    function renderScene7(t) {
+      const cx = canvasWidth * 0.5;
+      const cy = canvasHeight * 0.48;
+      const globeR = Math.min(canvasWidth * 0.06, canvasHeight * 0.08, 56);
+      const orbitRx = Math.min(canvasWidth * 0.25, 250);
+      const orbitRy = Math.min(canvasHeight * 0.11, 78);
+
+      ctx.save();
+      // Quả địa cầu số xoay tròn ở trung tâm
+      ctx.beginPath();
+      ctx.arc(cx, cy, globeR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(14, 116, 144, 0.35)';
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      for (let lat = -1; lat <= 1; lat++) {
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + lat * globeR * 0.45, globeR * Math.cos(lat * 0.5), 9, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+
+      const lonOffset = (t * 0.8) % Math.PI;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.abs(Math.cos(lonOffset)) * globeR, globeR, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+      ctx.stroke();
+
+      // 7 bong bóng độc hại bay quỹ đạo elip cân đối ngay sát phía trên 7 thẻ nội dung
+      ctx.font = `bold 15px ${CANVAS_FONT}`;
+      TOXIC_LABELS.forEach((lbl, idx) => {
+        const ang = t * 0.48 + (idx * Math.PI * 2) / TOXIC_LABELS.length;
+        const bx = cx + Math.cos(ang) * (globeR + orbitRx);
+        const by = cy + Math.sin(ang) * (globeR + orbitRy);
+
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * globeR, cy + Math.sin(ang) * globeR);
+        ctx.lineTo(bx, by);
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.42)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        const boxW = ctx.measureText(lbl).width + 32;
+        const boxH = 34;
+        ctx.fillStyle = 'rgba(127, 29, 29, 0.92)';
+        ctx.strokeStyle = '#f87171';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(bx - boxW / 2, by - boxH / 2, boxW, boxH, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fecaca';
+        ctx.textAlign = 'center';
+        ctx.fillText(lbl, bx, by + 5);
+      });
+      ctx.restore();
+    }
+
+    // SLIDE 8: Kích hoạt Lá chắn Thế hệ Trẻ (Mái vòm Đỏ - Vàng bảo vệ Tổ quốc)
+    function renderScene8(t) {
+      const cx = canvasWidth * 0.5;
+      const cy = canvasHeight * 0.36;
+      const domeR = Math.min(canvasWidth * 0.2, canvasHeight * 0.2, 160);
+
+      // Vẽ bản đồ Việt Nam thu gọn (không chữ nhỏ để giữ thẩm mỹ)
+      drawVietnamMap(cx - 10, cy + 5, domeR * 0.11, t, { showLabels: false, shieldMode: true });
+
+      ctx.save();
+      // Mái vòm lá chắn ánh sáng Đỏ - Vàng
+      const domeGrad = ctx.createRadialGradient(cx, cy, domeR * 0.2, cx, cy, domeR);
+      domeGrad.addColorStop(0, 'rgba(250, 204, 21, 0.05)');
+      domeGrad.addColorStop(0.75, 'rgba(220, 38, 38, 0.22)');
+      domeGrad.addColorStop(1, 'rgba(250, 204, 21, 0.55)');
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, domeR, 0, Math.PI * 2);
+      ctx.fillStyle = domeGrad;
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#facc15';
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 22;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Các mũi tên đỏ tấn công từ ngoài đều bị bật ngược trở lại
+      for (let a = 0; a < 8; a++) {
+        const ang = (a * Math.PI) / 4 + t * 0.35;
+        const bounce = Math.abs(Math.sin(t * 3 + a)) * 38;
+        const hitX = cx + Math.cos(ang) * (domeR + 6 + bounce);
+        const hitY = cy + Math.sin(ang) * (domeR + 6 + bounce);
+        const tailX = cx + Math.cos(ang) * (domeR + 54 + bounce);
+        const tailY = cy + Math.sin(ang) * (domeR + 54 + bounce);
+
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(hitX, hitY);
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(hitX, hitY, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // SLIDE 9: Nền chiến thuật Mini-Game Lá Chắn Thép
+    function renderScene9(t) {
+      const cx = canvasWidth * 0.5;
+      const cy = canvasHeight * 0.5;
+      ctx.save();
+      for (let r = 1; r <= 3; r++) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 140 + Math.sin(t * 2 + r) * 8, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.1)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // HỆ THỐNG PHÁO HOA NGHỆ THUẬT (TỰ ĐỘNG CHẠY Ở SLIDE 10 & KHI TRẢ LỜI ĐÚNG)
+    function spawnFireworkBurst(x, y, playSound = false) {
+      const palette = ['#facc15', '#ef4444', '#38bdf8', '#34d399', '#f472b6', '#ffffff'];
+      const color = palette[Math.floor(Math.random() * palette.length)];
+      const count = 46;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.18;
+        const speed = 2.2 + Math.random() * 4.6;
+        fireworks.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          color,
+          size: 2.2 + Math.random() * 2.2
+        });
+      }
+      if (playSound) sfx.playFireworkBoom();
+    }
+
+    function updateAndDrawFireworks() {
+      ctx.save();
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        const p = fireworks[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.055; // Trọng lực rơi hạt pháo hoa
+        p.vx *= 0.985;
+        p.alpha -= 0.015;
+
+        if (p.alpha <= 0) {
+          fireworks.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = p.alpha;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 10;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // SLIDE 10: Finale Cảm ơn & Bản đồ Việt Nam toả sáng + Pháo hoa tự động liên tục
+    function renderScene10(t) {
+      const cx = canvasWidth * 0.5;
+      const cy = canvasHeight * 0.52;
+      const mapScale = Math.min(canvasWidth * 0.025, canvasHeight * 0.043, 30);
+
+      // Hào quang vàng toả sáng sau bản đồ Việt Nam
+      ctx.save();
+      const aura = ctx.createRadialGradient(cx, cy, 20, cx, cy, mapScale * 11);
+      aura.addColorStop(0, 'rgba(250, 204, 21, 0.28)');
+      aura.addColorStop(1, 'rgba(6, 11, 25, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(cx, cy, mapScale * 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      drawVietnamMap(cx, cy, mapScale, t, { showLabels: true, shieldMode: true });
+
+      // Tự động khai hoả pháo hoa đa tầng liên tục không cần bấm nút
+      if (t - autoFireworkTimer > 0.72) {
+        autoFireworkTimer = t;
+        const fx = canvasWidth * (0.14 + Math.random() * 0.72);
+        const fy = canvasHeight * (0.14 + Math.random() * 0.45);
+        spawnFireworkBurst(fx, fy, false);
+      }
+    }
+
+    // Vòng lặp hoạt họa 60fps
+    function animationLoop(nowMs) {
+      const t = nowMs * 0.001;
+      ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+      drawTacticalGrid(t);
+
+      switch (currentSlide) {
+        case 0: renderScene1(t); break;
+        case 1: renderScene2(t); break;
+        case 2: renderScene3(t); break;
+        case 3: renderScene4(t); break;
+        case 4: renderScene5(t); break;
+        case 5: renderScene6(t); break;
+        case 6: renderScene7(t); break;
+        case 7: renderScene8(t); break;
+        case 8: renderScene9(t); break;
+        case 9: renderScene10(t); break;
+      }
+
+      updateAndDrawFireworks();
+      requestAnimationFrame(animationLoop);
+    }
+
+    /* ==========================================================================
+       PHẦN 5: ĐIỀU KHIỂN SLIDE, NHỊP BẤM (BEATS) & LOGIC MINI-GAME
+       ========================================================================== */
+    const slideLayers = Array.from(document.querySelectorAll('.slide-layer'));
+    const hudSlideIndicator = document.getElementById('hud-slide-indicator');
+    const hudBeatCounter = document.getElementById('hud-beat-counter');
+    const slideDotsContainer = document.getElementById('slide-dots');
+
+    // Tạo 10 chấm tiến trình ở thanh đáy
+    for (let i = 0; i < totalSlides; i++) {
+      const dot = document.createElement('div');
+      dot.className = 'slide-dot' + (i === 0 ? ' active' : '');
+      dot.title = `Chuyển tới Slide ${i + 1}`;
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        goToSlide(i, 1);
+      });
+      slideDotsContainer.appendChild(dot);
+    }
+
+    function updateSlideUI() {
+      slideLayers.forEach((layer, idx) => {
+        if (idx === currentSlide) {
+          layer.classList.add('active');
+          const beatItems = layer.querySelectorAll('.beat-item');
+          beatItems.forEach((item) => {
+            const reqBeat = parseInt(item.getAttribute('data-beat') || '1', 10);
+            if (currentBeat >= reqBeat) item.classList.add('revealed');
+            else item.classList.remove('revealed');
+          });
+        } else {
+          layer.classList.remove('active');
+        }
+      });
+
+      const activeLayer = slideLayers[currentSlide];
+      const maxBeats = parseInt(activeLayer.getAttribute('data-beats') || '1', 10);
+      const slideNumStr = String(currentSlide + 1).padStart(2, '0');
+      hudSlideIndicator.textContent = `SLIDE ${slideNumStr} / 10 • NHỊP ${currentBeat} / ${maxBeats}`;
+      hudBeatCounter.textContent = `Slide ${currentSlide + 1}/10 • Nhịp ${currentBeat}/${maxBeats}`;
+
+      const dots = slideDotsContainer.querySelectorAll('.slide-dot');
+      dots.forEach((dot, idx) => {
+        dot.classList.toggle('active', idx === currentSlide);
+        dot.classList.toggle('visited', visitedSlides.has(idx) && idx !== currentSlide);
+      });
+
+      // Khi vừa vào Slide 10, bắn ngay 3 loạt pháo hoa chào mừng
+      if (currentSlide === 9) {
+        spawnFireworkBurst(canvasWidth * 0.25, canvasHeight * 0.28, true);
+        setTimeout(() => spawnFireworkBurst(canvasWidth * 0.75, canvasHeight * 0.28, false), 220);
+        setTimeout(() => spawnFireworkBurst(canvasWidth * 0.5, canvasHeight * 0.22, false), 420);
+      }
+    }
+
+    function goToSlide(slideIdx, beatIdx = 1) {
+      currentSlide = Math.max(0, Math.min(totalSlides - 1, slideIdx));
+      visitedSlides.add(currentSlide);
+      const maxBeats = parseInt(slideLayers[currentSlide].getAttribute('data-beats') || '1', 10);
+      currentBeat = Math.max(1, Math.min(maxBeats, beatIdx));
+      sfx.playSlideRadar();
+      updateSlideUI();
+    }
+
+    function advanceStep() {
+      const maxBeats = parseInt(slideLayers[currentSlide].getAttribute('data-beats') || '1', 10);
+      if (currentBeat < maxBeats) {
+        currentBeat++;
+        if (currentSlide === 1 || currentSlide === 7) sfx.playShieldImpact();
+        else sfx.playBeatPulse();
+        updateSlideUI();
+      } else if (currentSlide < totalSlides - 1) {
+        goToSlide(currentSlide + 1, 1);
+      }
+    }
+
+    function prevStep() {
+      if (currentBeat > 1) {
+        currentBeat--;
+        sfx.playBeatPulse();
+        updateSlideUI();
+      } else if (currentSlide > 0) {
+        const prevMaxBeats = parseInt(slideLayers[currentSlide - 1].getAttribute('data-beats') || '1', 10);
+        goToSlide(currentSlide - 1, prevMaxBeats);
+      }
+    }
+
+    // Sự kiện bấm chuột trên sân khấu để tiến từng nhịp (trừ Slide 9 đang chơi Mini-game)
+    document.body.addEventListener('click', (e) => {
+      if (e.target.closest('button') || e.target.closest('#bottom-hud') || e.target.closest('#quiz-container')) {
+        return;
+      }
+      if (currentSlide === 8) return;
+      advanceStep();
+    });
+
+    // Điều khiển bàn phím: Space / Mũi tên phải / Mũi tên trái / Phím H ẩn hiện HUD
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' || e.code === 'ArrowRight') {
+        if (currentSlide === 8) return;
+        e.preventDefault();
+        advanceStep();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        prevStep();
+      } else if (e.key === 'h' || e.key === 'H') {
+        document.getElementById('bottom-hud').classList.toggle('hidden-hud');
+      }
+    });
+
+    document.getElementById('btn-start-mission').addEventListener('click', (e) => {
+      e.stopPropagation();
+      goToSlide(1, 1);
+    });
+
+    document.getElementById('btn-prev').addEventListener('click', (e) => {
+      e.stopPropagation();
+      prevStep();
+    });
+
+    document.getElementById('btn-next').addEventListener('click', (e) => {
+      e.stopPropagation();
+      advanceStep();
+    });
+
+    const btnSound = document.getElementById('btn-sound');
+    btnSound.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sfx.enabled = !sfx.enabled;
+      btnSound.textContent = sfx.enabled ? '🔊 ÂM THANH' : '🔇 TẮT TIẾNG';
+      if (sfx.enabled) sfx.playBeatPulse();
+    });
+
+    document.getElementById('btn-fireworks').addEventListener('click', (e) => {
+      e.stopPropagation();
+      spawnFireworkBurst(canvasWidth * 0.25, canvasHeight * 0.26, true);
+      setTimeout(() => spawnFireworkBurst(canvasWidth * 0.75, canvasHeight * 0.26, true), 200);
+      setTimeout(() => spawnFireworkBurst(canvasWidth * 0.5, canvasHeight * 0.2, true), 400);
+    });
+
+    document.getElementById('btn-restart').addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetQuizGame();
+      goToSlide(0, 1);
+    });
+
+    /* ==========================================================================
+       PHẦN 6: LOGIC MINI-GAME "LÁ CHẮN THÉP" (SLIDE 9)
+       ========================================================================== */
+    let qIndex = 0;
+    let qScore = 0;
+    let qCombo = 0;
+    let qAnswered = false;
+
+    const qProgressLabel = document.getElementById('quiz-progress-label');
+    const qScoreLabel = document.getElementById('quiz-score-label');
+    const qTextEl = document.getElementById('quiz-question-text');
+    const qOptionsGrid = document.getElementById('quiz-options-grid');
+    const trapDecoderBox = document.getElementById('trap-decoder-box');
+    const trapDecoderText = document.getElementById('trap-decoder-text');
+    const btnNextQuestion = document.getElementById('btn-next-question');
+
+    function renderQuizQuestion() {
+      const item = QUIZ_QUESTIONS[qIndex];
+      qAnswered = false;
+      qProgressLabel.textContent = `CÂU HỎI ${qIndex + 1} / ${QUIZ_QUESTIONS.length}`;
+      qScoreLabel.textContent = `ĐIỂM: ${qScore} • COMBO: ${qCombo}x 🔥`;
+      qTextEl.textContent = item.q;
+      trapDecoderBox.classList.remove('show');
+      qOptionsGrid.innerHTML = '';
+
+      item.options.forEach((optText, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'quiz-option-btn';
+        btn.textContent = optText;
+        btn.addEventListener('click', () => handleOptionSelect(idx, btn));
+        qOptionsGrid.appendChild(btn);
+      });
+    }
+
+    function handleOptionSelect(selectedIdx, btnEl) {
+      if (qAnswered) return;
+      qAnswered = true;
+      const item = QUIZ_QUESTIONS[qIndex];
+      const allBtns = qOptionsGrid.querySelectorAll('.quiz-option-btn');
+
+      allBtns.forEach((b, i) => {
+        b.disabled = true;
+        if (i === item.answer) b.classList.add('correct');
+      });
+
+      if (selectedIdx === item.answer) {
+        qCombo++;
+        qScore += 100 + (qCombo - 1) * 20;
+        sfx.playSuccessChime();
+        spawnFireworkBurst(canvasWidth * 0.3, canvasHeight * 0.3, false);
+        spawnFireworkBurst(canvasWidth * 0.7, canvasHeight * 0.3, false);
+      } else {
+        qCombo = 0;
+        btnEl.classList.add('wrong');
+        sfx.playWrongBuzz();
+        const wrapper = document.getElementById('quiz-container');
+        wrapper.classList.remove('shake-active');
+        void wrapper.offsetWidth;
+        wrapper.classList.add('shake-active');
+      }
+
+      qScoreLabel.textContent = `ĐIỂM: ${qScore} • COMBO: ${qCombo}x 🔥`;
+      trapDecoderText.textContent = item.explanation;
+      btnNextQuestion.textContent = qIndex < QUIZ_QUESTIONS.length - 1 ? 'CÂU TIẾP THEO ▶' : 'HOÀN THÀNH & TỔNG KẾT 🎉';
+      trapDecoderBox.classList.add('show');
+    }
+
+    btnNextQuestion.addEventListener('click', () => {
+      if (qIndex < QUIZ_QUESTIONS.length - 1) {
+        qIndex++;
+        renderQuizQuestion();
+      } else {
+        goToSlide(9, 1);
+      }
+    });
+
+    function resetQuizGame() {
+      qIndex = 0;
+      qScore = 0;
+      qCombo = 0;
+      renderQuizQuestion();
+    }
+
+    // Khởi tạo ứng dụng khi tải trang xong
+    window.onload = function () {
+      renderQuizQuestion();
+      updateSlideUI();
+      requestAnimationFrame(animationLoop);
+    };
+  </script>
+</body>
+</html>
